@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Instala o actualiza el servidor syslog (VictoriaLogs en Docker). Se puede repetir sin perder datos ni claves.
+set -euo pipefail
+
+DIR=/opt/syslog
+IMAGEN_DEF='victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673'
+
+[ "$(id -u)" -eq 0 ] || { echo "Ejecutar como root" >&2; exit 1; }
+
+install -d -m 755 "$DIR"
+install -d -m 700 "$DIR/datos" "$DIR/secretos"
+
+# Ajustes: se crean una sola vez; después manda el archivo (ahí se cambia versión, retención o puertos).
+if [ ! -f "$DIR/ajustes.env" ]; then
+  cat > "$DIR/ajustes.env" <<CFG
+IMAGEN=$IMAGEN_DEF
+RETENCION=30d
+DISCO_MAX_PORCENTAJE=80
+ZONA=America/Guayaquil
+PUERTO_WEB=9428
+USUARIO=admin
+PUERTO_EMPRESA_INICIAL=5201
+EMPRESAS=50
+CFG
+fi
+# shellcheck disable=SC1091
+. "$DIR/ajustes.env"
+
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq docker.io docker-compose
+fi
+systemctl enable --now docker >/dev/null
+
+for s in clave_web clave_interna; do
+  [ -s "$DIR/secretos/$s" ] || (umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$DIR/secretos/$s")
+done
+
+# Puerto 514 = inquilino 0 (sin asignar). Puerto PUERTO_EMPRESA_INICIAL+n-1 = inquilino n.
+addr=':514'; tenant='0:0'; verdad='true'
+for ((n = 1; n <= EMPRESAS; n++)); do
+  addr+=",:$((PUERTO_EMPRESA_INICIAL + n - 1))"
+  tenant+=",$n:0"
+  verdad+=',true'
+done
+
+if [ -f "$DIR/docker-compose.yml" ]; then
+  install -d -m 700 /root/backups
+  tar -czf "/root/backups/syslog-config-$(date +%Y%m%d-%H%M%S).tar.gz" -C "$DIR" docker-compose.yml ajustes.env secretos
+fi
+
+{
+  cat <<YML
+# Generado por install.sh: no editar; cambiar ajustes.env y volver a ejecutar.
+services:
+  syslog:
+    image: $IMAGEN
+    container_name: syslog
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: $ZONA
+    volumes:
+      - ./datos:/datos
+      - ./secretos:/secretos:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    command:
+      - -storageDataPath=/datos
+      - -retentionPeriod=$RETENCION
+      - -retention.maxDiskUsagePercent=$DISCO_MAX_PORCENTAJE
+      - -loggerTimezone=$ZONA
+      - -httpListenAddr=:$PUERTO_WEB
+      - -httpAuth.username=$USUARIO
+      - -httpAuth.password=file:///secretos/clave_web
+      - -syslog.timezone=$ZONA
+YML
+  for k in flags forceFlush forceMerge logNewStreams partitionManage pprof; do
+    echo "      - -${k}AuthKey=file:///secretos/clave_interna"
+  done
+  for p in udp tcp; do
+    echo "      - -syslog.listenAddr.$p=$addr"
+    echo "      - -syslog.tenantID.$p=$tenant"
+    echo "      - -syslog.useRemoteIP.$p=$verdad"
+    echo "      - -syslog.useLocalTimestamp.$p=$verdad"
+  done
+} > "$DIR/docker-compose.yml"
+
+cd "$DIR"
+docker compose up -d
+sleep 5
+if [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' syslog)" != "true 0" ]; then
+  echo "El contenedor no quedó estable:" >&2
+  docker logs --tail 30 syslog >&2
+  exit 1
+fi
+
+ip=$(hostname -I | awk '{print $1}')
+cat <<FIN
+
+Servidor syslog en marcha.
+  Buscador : http://$ip:$PUERTO_WEB/select/vmui/
+  Usuario  : $USUARIO
+  Clave    : cat $DIR/secretos/clave_web
+  Sin asignar : puerto 514 (UDP y TCP)
+  Empresas    : puertos $PUERTO_EMPRESA_INICIAL a $((PUERTO_EMPRESA_INICIAL + EMPRESAS - 1)) (empresa 1 a $EMPRESAS)
+  Registro del servicio: docker logs syslog
+FIN
