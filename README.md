@@ -39,3 +39,7 @@ Manual, clonando:
 | `probar.sh` | Comprueba puertos, separación por empresa y acceso con clave |
 
 No hay claves ni datos en el repositorio: se generan en el servidor.
+
+## Licencia
+
+[MIT](LICENSE). VictoriaLogs es un proyecto aparte, con licencia Apache 2.0.
