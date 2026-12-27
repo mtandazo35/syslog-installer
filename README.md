@@ -1,48 +1,39 @@
 # syslog-installer
 
-Servidor syslog central para Debian 13: VictoriaLogs en Docker (imagen oficial, versión fijada).
-Recibe MikroTik, OLT y cualquier equipo que hable syslog por UDP o TCP, y se consulta por API.
+Servidor syslog central multiempresa: VictoriaLogs en Docker sobre Debian 13. Recibe por UDP y TCP,
+separa por empresa (un puerto cada una) y se consulta por API.
 
-## Instalar o actualizar
+## Documentación
+
+| Documento | Para qué |
+|---|---|
+| [docs/arquitectura.md](docs/arquitectura.md) | Cómo está hecho y por qué se decidió así |
+| [docs/api.md](docs/api.md) | Cómo consultar los registros desde otro sistema |
+| [docs/equipos.md](docs/equipos.md) | Cómo hacer que un equipo envíe su syslog |
+| [docs/operacion.md](docs/operacion.md) | Instalar, actualizar, respaldar y diagnosticar |
+
+## Usar este repositorio
+
+Es privado. Con una cuenta de GitHub que tenga acceso:
+
+    gh repo clone mtandazo35/syslog-installer
+
+En un servidor conviene una llave de despliegue de **solo lectura**:
+
+    ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_syslog_installer
+    # añadir el .pub en GitHub: repositorio > Settings > Deploy keys (sin permiso de escritura)
+    GIT_SSH_COMMAND='ssh -i ~/.ssh/id_syslog_installer -o IdentitiesOnly=yes' \
+      git clone git@github.com:mtandazo35/syslog-installer.git /root/syslog-installer
+
+Luego:
 
     cd /root/syslog-installer && ./install.sh && ./probar.sh
 
-Los ajustes quedan en `/opt/syslog/ajustes.env` (versión, retención, puertos). Cambiar ahí y volver a
-ejecutar `install.sh`. Antes de regenerar, respalda la configuración en `/root/backups/`.
-Para subir de versión: cambiar `IMAGEN` (etiqueta y digest). Para volver atrás: poner la anterior.
+## Archivos
 
-## Puertos y empresas
-
-| Puerto (UDP y TCP) | Inquilino (`AccountID`) |
+| Archivo | Qué hace |
 |---|---|
-| 514 | 0: sin asignar |
-| 5201 a 5250 | 1 a 50 (puerto - 5200) |
-| 9428 | buscador web (`/select/vmui/`) y API, con usuario y clave |
+| `install.sh` | Instala Docker, genera claves y `docker-compose.yml`, levanta el servicio. Se puede repetir |
+| `probar.sh` | Comprueba puertos, separación por empresa y acceso con clave |
 
-## Consulta por API
-
-    curl -u admin:CLAVE -H 'AccountID: 1' -H 'ProjectID: 0' \
-      http://SERVIDOR:9428/select/logsql/query --data-urlencode 'query=_time:1h' -d limit=100
-
-Cada línea de la respuesta es un JSON con `_time` (hora de llegada), `timestamp` (hora que puso el equipo),
-`_msg`, `remote_ip`, `hostname`, `severity`. Seguimiento en vivo: `/select/logsql/tail`.
-
-## Equipos
-
-MikroTik (RouterOS 7.18 o posterior; sin probar todavía en un equipo):
-
-    /system logging action set remote remote=IP_DEL_SERVIDOR remote-port=5201 remote-protocol=udp remote-log-format=syslog
-    /system logging add action=remote topics=info
-
-VSOL (según su manual; el formato del mensaje falta comprobarlo con capturas):
-
-    syslog server ip IP_DEL_SERVIDOR port 5201
-
-ZTE y Huawei: comandos pendientes de confirmar en el equipo.
-
-## Avisos
-
-- El puerto no autentica a quien envía. La clave protege la lectura, no la recepción.
-- `AccountID` lo elige quien consulta: la clave solo debe tenerla el sistema que separa a las empresas.
-- Sin firewall ni HTTPS por ahora; el HTTPS lo pondrá un proxy externo.
-- Lo que llegue por UDP con el servidor apagado o reiniciando se pierde.
+No hay claves ni datos en el repositorio: se generan en el servidor.
