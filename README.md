@@ -12,27 +12,29 @@ separa por empresa (un puerto cada una) y se consulta por API.
 | [docs/equipos.md](docs/equipos.md) | Cómo hacer que un equipo envíe su syslog |
 | [docs/operacion.md](docs/operacion.md) | Instalar, actualizar, respaldar y diagnosticar |
 
-## Usar este repositorio
+## Instalación rápida
 
-Es privado. Con una cuenta de GitHub que tenga acceso:
+En un Debian 13 (amd64), como `root`:
 
-    gh repo clone mtandazo35/syslog-installer
+    wget -qO- https://raw.githubusercontent.com/mtandazo35/syslog-installer/main/instalar.sh | bash
 
-En un servidor conviene una llave de despliegue de **solo lectura**:
+Instala Docker, levanta el servicio y muestra la dirección y dónde leer la clave. Volver a ejecutarlo
+actualiza el código y conserva ajustes, claves y registros. Para comprobar:
 
-    ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_syslog_installer
-    # añadir el .pub en GitHub: repositorio > Settings > Deploy keys (sin permiso de escritura)
-    GIT_SSH_COMMAND='ssh -i ~/.ssh/id_syslog_installer -o IdentitiesOnly=yes' \
-      git clone git@github.com:mtandazo35/syslog-installer.git /root/syslog-installer
+    /root/syslog-installer/probar.sh
 
-Luego:
+> **No exponer a internet sin firewall:** la recepción no autentica y el buscador va sin HTTPS.
 
-    cd /root/syslog-installer && ./install.sh && ./probar.sh
+Manual, clonando:
+
+    git clone https://github.com/mtandazo35/syslog-installer.git
+    cd syslog-installer && ./install.sh && ./probar.sh
 
 ## Archivos
 
 | Archivo | Qué hace |
 |---|---|
+| `instalar.sh` | Instalador rápido: descarga el proyecto y ejecuta `install.sh` |
 | `install.sh` | Instala Docker, genera claves y `docker-compose.yml`, levanta el servicio. Se puede repetir |
 | `probar.sh` | Comprueba puertos, separación por empresa y acceso con clave |
 

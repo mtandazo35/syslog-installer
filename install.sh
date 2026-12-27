@@ -16,7 +16,7 @@ if [ ! -f "$DIR/ajustes.env" ]; then
 IMAGEN=$IMAGEN_DEF
 RETENCION=30d
 DISCO_MAX_PORCENTAJE=80
-ZONA=America/Guayaquil
+ZONA=$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value)
 PUERTO_WEB=9428
 USUARIO=admin
 PUERTO_EMPRESA_INICIAL=5201
