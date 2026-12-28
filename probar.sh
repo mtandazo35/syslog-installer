@@ -68,5 +68,10 @@ c=$(codigo "http://$ip:${PUERTO_INTERNO:-9429}/select/logsql/query?query=*" || t
 ./cuentas.sh baja "$a" >/dev/null; sleep 7
 c=$(codigo -u "c$a:$ka" "$base/select/logsql/query?query=*")
 [ "$c" = 401 ] && ok "cuenta dada de baja -> 401" || mal "baja -> $c"
+if [ -n "${ALTAS_PERMITIDAS:-}" ]; then
+  if docker exec syslog-altas python -m unittest -q test_altas >/dev/null 2>&1; then ok "pruebas de la API de altas"; else mal "pruebas de la API de altas"; fi
+  c=$(codigo -H "Authorization: Bearer $(cat /opt/syslog/secretos/clave_altas)" "http://127.0.0.1:${PUERTO_ALTAS:-9430}/cuentas")
+  [ "$c" = 403 ] && ok "altas: origen no permitido -> 403" || mal "altas desde esta máquina -> $c"
+fi
 echo "Fallos: $fallos"
 [ "$fallos" -eq 0 ]

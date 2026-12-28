@@ -54,3 +54,17 @@ Cada empresa puede tener un acceso propio que solo lee lo suyo (lo aplica vmauth
 
 El envío por syslog no tiene contraseña: quien alcance un puerto puede escribir en esa empresa (no leer).
 
+### Altas por API
+
+Para que otro sistema cree las cuentas, poner en `/opt/syslog/ajustes.env` quién puede pedirlo y repetir `./install.sh`:
+
+    ALTAS_PERMITIDAS=192.0.2.20     # IP o redes, separadas por comas; vacío = sin API
+    PUERTO_ALTAS=9430
+
+    curl -X PUT    -H "Authorization: Bearer $(cat /opt/syslog/secretos/clave_altas)" http://SERVIDOR:9430/cuentas/1 -d '{"clave":"..."}'
+    curl -X DELETE -H "Authorization: Bearer ..." http://SERVIDOR:9430/cuentas/1
+    curl           -H "Authorization: Bearer ..." http://SERVIDOR:9430/cuentas
+
+La cuenta queda activa en unos 5 segundos. Va por HTTP: usarla solo por red privada o túnel.
+
+Para qué se usa vmauth y cómo está montado: [docs/acceso.md](docs/acceso.md).

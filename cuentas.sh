@@ -14,6 +14,9 @@ CUENTAS="$DIR/secretos/cuentas"
 
 [ "$(id -u)" -eq 0 ] || { echo "Ejecutar como root" >&2; exit 1; }
 install -d -m 700 "$CUENTAS"
+# Un cambio a la vez (la API de altas y la consola pueden coincidir).
+exec 9>>"$DIR/secretos/.candado"
+flock 9
 
 numero() { # valida y devuelve el número de cuenta
   [[ "${1:-}" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$1" -le "$EMPRESAS" ] ||

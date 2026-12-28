@@ -30,6 +30,9 @@ fi
 # Instalaciones anteriores no tienen estos dos ajustes.
 IMAGEN_AUTH=${IMAGEN_AUTH:-$IMAGEN_AUTH_DEF}
 PUERTO_INTERNO=${PUERTO_INTERNO:-9429}
+# API de altas: solo se instala si ALTAS_PERMITIDAS nombra quién puede usarla.
+ALTAS_PERMITIDAS=${ALTAS_PERMITIDAS:-}
+PUERTO_ALTAS=${PUERTO_ALTAS:-9430}
 
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   export DEBIAN_FRONTEND=noninteractive
@@ -38,7 +41,7 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
 fi
 systemctl enable --now docker >/dev/null
 
-for s in clave_web clave_interna; do
+for s in clave_web clave_interna clave_altas; do
   [ -s "$DIR/secretos/$s" ] || (umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$DIR/secretos/$s")
 done
 
@@ -114,14 +117,45 @@ YML
       - -httpListenAddr=:$PUERTO_WEB
       - -httpInternalListenAddr=127.0.0.1:8426
 YML
+  if [ -n "$ALTAS_PERMITIDAS" ]; then
+    cat <<YML
+  altas:
+    build: ./altas
+    image: syslog-altas:local
+    container_name: syslog-altas
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      TZ: $ZONA
+      PUERTO_ALTAS: "$PUERTO_ALTAS"
+      ALTAS_PERMITIDAS: "$ALTAS_PERMITIDAS"
+    volumes:
+      - ./secretos:/opt/syslog/secretos
+      - ./ajustes.env:/opt/syslog/ajustes.env:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+YML
+  fi
 } > "$DIR/docker-compose.yml"
 
 "$ORIGEN/cuentas.sh" generar
 
+if [ -n "$ALTAS_PERMITIDAS" ]; then
+  install -d -m 700 "$DIR/altas"
+  install -m 644 "$ORIGEN/altas/Dockerfile" "$ORIGEN/altas/altas.py" "$ORIGEN/altas/test_altas.py" "$ORIGEN/cuentas.sh" "$DIR/altas/"
+fi
+
 cd "$DIR"
-docker compose up -d
+docker compose up -d --build --remove-orphans
 sleep 5
-for c in syslog syslog-acceso; do
+for c in syslog syslog-acceso ${ALTAS_PERMITIDAS:+syslog-altas}; do
   if [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$c")" != "true 0" ]; then
     echo "El contenedor $c no quedó estable:" >&2
     docker logs --tail 30 "$c" >&2
