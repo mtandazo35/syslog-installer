@@ -36,5 +36,37 @@ for ruta in /select/logsql/query /select/vmui/; do
 done
 c=$(curl -s -o /dev/null -w '%{http_code}' -u "$USUARIO:$clave" "$base/delete/run_task?filter=*")
 [ "$c" != 200 ] && ok "borrado desactivado ($c)" || mal "el borrado responde 200"
+# Cuentas: dos de prueba en números libres (los más altos), cada una solo ve lo suyo.
+cd "$(dirname "${BASH_SOURCE[0]}")"
+libres=()
+for ((n = EMPRESAS; n >= 1 && ${#libres[@]} < 2; n--)); do
+  [ -e "/opt/syslog/secretos/cuentas/$n" ] || libres+=("$n")
+done
+a=${libres[0]}; b=${libres[1]}
+ka="prueba_a_$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+kb="prueba_b_$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+trap './cuentas.sh baja "$a" >/dev/null; ./cuentas.sh baja "$b" >/dev/null' EXIT
+./cuentas.sh alta "$a" <<<"$ka" >/dev/null
+./cuentas.sh alta "$b" <<<"$kb" >/dev/null
+enviar udp $((PUERTO_EMPRESA_INICIAL + a - 1)); enviar udp $((PUERTO_EMPRESA_INICIAL + b - 1))
+sleep 7
+como() { curl -s -u "c$1:$2" "${@:3}" "$base/select/logsql/query" --data-urlencode "query=\"$marca\""; }
+codigo() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+r=$(como "$a" "$ka")
+if grep -q "$marca-udp-$((PUERTO_EMPRESA_INICIAL + a - 1))" <<<"$r" && ! grep -q "$marca-udp-$((PUERTO_EMPRESA_INICIAL + b - 1))" <<<"$r"
+then ok "c$a ve lo suyo y no lo de c$b"; else mal "c$a: $r"; fi
+r=$(como "$a" "$ka" -H "AccountID: $b" -H 'ProjectID: 0')
+if grep -q "$marca-udp-$((PUERTO_EMPRESA_INICIAL + b - 1))" <<<"$r"; then mal "c$a cambia de cuenta con la cabecera"; else ok "la cabecera AccountID del cliente no vale"; fi
+c=$(codigo -u "c$a:$kb" "$base/select/logsql/query?query=*")
+[ "$c" = 401 ] && ok "clave de otra cuenta -> 401" || mal "clave ajena -> $c"
+for ruta in /select/tenant_ids /insert/jsonline /delete/run_task /select/vmui/ /metrics /flags; do
+  c=$(codigo -u "c$a:$ka" "$base$ruta")
+  [ "$c" != 200 ] && ok "c$a no entra a $ruta ($c)" || mal "c$a entra a $ruta"
+done
+c=$(codigo "http://$ip:${PUERTO_INTERNO:-9429}/select/logsql/query?query=*" || true)
+[ "$c" = 000 ] && ok "VictoriaLogs no responde desde fuera" || mal "puerto interno abierto en $ip ($c)"
+./cuentas.sh baja "$a" >/dev/null; sleep 7
+c=$(codigo -u "c$a:$ka" "$base/select/logsql/query?query=*")
+[ "$c" = 401 ] && ok "cuenta dada de baja -> 401" || mal "baja -> $c"
 echo "Fallos: $fallos"
 [ "$fallos" -eq 0 ]

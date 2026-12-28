@@ -43,3 +43,14 @@ No hay claves ni datos en el repositorio: se generan en el servidor.
 ## Licencia
 
 [MIT](LICENSE). VictoriaLogs es un proyecto aparte, con licencia Apache 2.0.
+
+## Cuentas de consulta
+
+Cada empresa puede tener un acceso propio que solo lee lo suyo (lo aplica vmauth, no la aplicación que consulta):
+
+    ./cuentas.sh alta 1     # usuario c1, inquilino 1 (puerto 5201)
+    ./cuentas.sh baja 1
+    ./cuentas.sh lista
+
+El envío por syslog no tiene contraseña: quien alcance un puerto puede escribir en esa empresa (no leer).
+

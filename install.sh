@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Instala o actualiza el servidor syslog (VictoriaLogs en Docker). Se puede repetir sin perder datos ni claves.
+# Instala o actualiza el servidor syslog (VictoriaLogs y vmauth en Docker). Se puede repetir sin perder datos ni claves.
 set -euo pipefail
 
 DIR=/opt/syslog
 IMAGEN_DEF='victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673'
+IMAGEN_AUTH_DEF='victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661'
+ORIGEN=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 [ "$(id -u)" -eq 0 ] || { echo "Ejecutar como root" >&2; exit 1; }
 
@@ -25,6 +27,9 @@ CFG
 fi
 # shellcheck disable=SC1091
 . "$DIR/ajustes.env"
+# Instalaciones anteriores no tienen estos dos ajustes.
+IMAGEN_AUTH=${IMAGEN_AUTH:-$IMAGEN_AUTH_DEF}
+PUERTO_INTERNO=${PUERTO_INTERNO:-9429}
 
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   export DEBIAN_FRONTEND=noninteractive
@@ -74,7 +79,7 @@ services:
       - -retentionPeriod=$RETENCION
       - -retention.maxDiskUsagePercent=$DISCO_MAX_PORCENTAJE
       - -loggerTimezone=$ZONA
-      - -httpListenAddr=:$PUERTO_WEB
+      - -httpListenAddr=127.0.0.1:$PUERTO_INTERNO
       - -httpAuth.username=$USUARIO
       - -httpAuth.password=file:///secretos/clave_web
       - -syslog.timezone=$ZONA
@@ -88,16 +93,41 @@ YML
     echo "      - -syslog.useRemoteIP.$p=$verdad"
     echo "      - -syslog.useLocalTimestamp.$p=$verdad"
   done
+  cat <<YML
+  acceso:
+    image: $IMAGEN_AUTH
+    container_name: syslog-acceso
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: $ZONA
+    volumes:
+      - ./secretos:/secretos:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    command:
+      - -auth.config=/secretos/auth.yml
+      - -configCheckInterval=5s
+      - -httpListenAddr=:$PUERTO_WEB
+      - -httpInternalListenAddr=127.0.0.1:8426
+YML
 } > "$DIR/docker-compose.yml"
+
+"$ORIGEN/cuentas.sh" generar
 
 cd "$DIR"
 docker compose up -d
 sleep 5
-if [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' syslog)" != "true 0" ]; then
-  echo "El contenedor no quedó estable:" >&2
-  docker logs --tail 30 syslog >&2
-  exit 1
-fi
+for c in syslog syslog-acceso; do
+  if [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$c")" != "true 0" ]; then
+    echo "El contenedor $c no quedó estable:" >&2
+    docker logs --tail 30 "$c" >&2
+    exit 1
+  fi
+done
 
 ip=$(hostname -I | awk '{print $1}')
 cat <<FIN
@@ -107,6 +137,7 @@ Servidor syslog en marcha.
   Usuario  : $USUARIO
   Clave    : cat $DIR/secretos/clave_web
   Sin asignar : puerto 514 (UDP y TCP)
+  Cuentas     : $ORIGEN/cuentas.sh alta N (usuario cN, solo ve la empresa N)
   Empresas    : puertos $PUERTO_EMPRESA_INICIAL a $((PUERTO_EMPRESA_INICIAL + EMPRESAS - 1)) (empresa 1 a $EMPRESAS)
-  Registro del servicio: docker logs syslog
+  Registro del servicio: docker logs syslog / docker logs syslog-acceso
 FIN

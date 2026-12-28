@@ -1,5 +1,10 @@
 # Consultar los registros por API
 
+Un sistema que atiende a varias empresas usa **una cuenta por empresa** (`cuentas.sh alta N`, usuario `cN`): el servidor
+fija el inquilino y las cabeceras que envíe el cliente no cuentan. Esas cuentas solo llegan a `/select/logsql/*`
+(query, tail, hits, stats_query, stats_query_range, field_names, field_values, streams). Lo de abajo, con `admin`, es
+para administrar el servidor.
+
 Base `http://SERVIDOR:9428`, autenticación básica (usuario `admin`) y dos cabeceras que eligen la empresa:
 
     AccountID: <número de empresa>     # 0 = sin asignar
