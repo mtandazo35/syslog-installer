@@ -79,6 +79,8 @@ if [ -n "${CENTRAL:-}" ]; then
   [ "$c" = 200 ] && ok "central responde" || mal "central -> $c"
   c=$(codigo -u x:y "$base_c/select/logsql/query?query=*")
   [ "$c" = 401 ] && ok "central: consulta sin llave válida -> 401" || mal "central consulta -> $c"
+  c=$(codigo "$base_c/tokens")
+  [ "$c" = 401 ] || [ "$c" = 403 ] && ok "central: claves cerradas ($c)" || mal "central /tokens -> $c"
   c=$(codigo "$base_c/servicios")
   [ "$c" = 401 ] || [ "$c" = 403 ] && ok "central: administración cerrada ($c)" || mal "central /servicios -> $c"
 fi

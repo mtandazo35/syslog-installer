@@ -90,7 +90,8 @@ func main() {
 	c := &Central{
 		almacen: almacen, claveAdmin: strings.TrimSpace(string(clave)), permitidas: permitidas,
 		cuarentena: time.Duration(dias) * 24 * time.Hour, auditar: auditar, ahora: time.Now,
-		http: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		rutaAuditoria: filepath.Join(dir, "auditoria.log"),
+		http:          &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 	s := &http.Server{Addr: ":" + entorno("CENTRAL_PUERTO", "9440"), Handler: c.rutas(),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}

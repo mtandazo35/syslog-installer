@@ -55,6 +55,7 @@ type Reserva struct {
 type Token struct {
 	ID        string     `json:"id"`
 	Nombre    string     `json:"nombre"`
+	Permiso   string     `json:"permiso"`
 	Hash      string     `json:"hash,omitempty"` // el token no se guarda
 	Creado    time.Time  `json:"creado"`
 	Caduca    *time.Time `json:"caduca,omitempty"`
@@ -62,6 +63,7 @@ type Token struct {
 }
 
 type Datos struct {
+	Usuarios  map[string]*Usuario  `json:"usuarios"`
 	Tokens    map[string]*Token    `json:"tokens"`
 	Nodos     map[string]*Nodo     `json:"nodos"`
 	Servicios map[string]*Servicio `json:"servicios"`
@@ -86,6 +88,9 @@ func abrirAlmacen(dir string) (*Almacen, error) {
 		if err := json.Unmarshal(contenido, &a.datos); err != nil {
 			return nil, err // un estado ilegible no se sobrescribe con uno vacío
 		}
+	}
+	if a.datos.Usuarios == nil {
+		a.datos.Usuarios = map[string]*Usuario{}
 	}
 	if a.datos.Tokens == nil {
 		a.datos.Tokens = map[string]*Token{}

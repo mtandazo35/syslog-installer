@@ -46,6 +46,9 @@ type Central struct {
 	auditar    func(accion, objeto, origen string)
 	http       *http.Client
 	ahora      func() time.Time
+
+	web           sesiones
+	rutaAuditoria string
 }
 
 func (c *Central) rutas() http.Handler {
@@ -58,6 +61,8 @@ func (c *Central) rutas() http.Handler {
 	m.HandleFunc("GET /tokens", c.maestra(c.listarTokens))
 	m.HandleFunc("POST /tokens", c.maestra(c.crearToken))
 	m.HandleFunc("DELETE /tokens/{id}", c.maestra(c.revocarToken))
+	m.HandleFunc("POST /tokens/{id}/rotar", c.maestra(c.rotarToken))
+	c.rutasPanel(m)
 	m.HandleFunc("GET /servicios", c.admin(c.listarServicios))
 	m.HandleFunc("POST /servicios", c.admin(c.crearServicio))
 	m.HandleFunc("POST /servicios/{id}/rotar", c.admin(c.rotar))

@@ -190,6 +190,8 @@ fi
 if [ -n "$CENTRAL" ]; then
   install -d -m 700 "$DIR/central" "$DIR/central-datos"
   install -m 644 "$ORIGEN"/central/{Dockerfile,go.mod,*.go} "$DIR/central/"
+  install -d -m 700 "$DIR/central/web"
+  install -m 644 "$ORIGEN"/central/web/* "$DIR/central/web/"
 fi
 
 cd "$DIR"

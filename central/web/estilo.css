@@ -1,0 +1,50 @@
+:root{--fondo:#f4f6fa;--papel:#fff;--tinta:#172033;--suave:#5b6577;--linea:#dde2ec;--azul:#1757c8;--rojo:#b3261e;--verde:#157347}
+@media (prefers-color-scheme:dark){:root{--fondo:#0f1420;--papel:#171e2e;--tinta:#e8ecf5;--suave:#9aa5bb;--linea:#2a3448;--azul:#5b93f5;--rojo:#ff8a80;--verde:#6fd09a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:15px/1.5 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;background:var(--papel);border-bottom:1px solid var(--linea)}
+header b{margin-right:16px}
+nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+.contenido{max-width:1100px;margin:0 auto;padding:20px}
+.titulo{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:19px;margin:0}
+h2{font-size:17px;margin:0 0 12px}
+p.nota{color:var(--suave);margin:0 0 14px}
+button{font:inherit;cursor:pointer;border:1px solid var(--linea);background:var(--papel);color:var(--tinta);border-radius:8px;padding:6px 12px}
+button.principal{background:var(--azul);border-color:var(--azul);color:#fff}
+button.peligro{color:var(--rojo)}
+nav button{border-color:transparent}
+nav button[aria-current=page]{background:var(--azul);color:#fff}
+input,select{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--linea);border-radius:8px;background:var(--papel);color:var(--tinta)}
+label{display:block;margin:0 0 12px;font-weight:600}
+label input,label select{margin-top:4px;font-weight:400}
+.tarjeta{background:var(--papel);border:1px solid var(--linea);border-radius:12px;overflow-x:auto}
+.entrada{max-width:380px;margin:10vh auto;padding:24px}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--linea);vertical-align:middle}
+th{font-size:12px;text-transform:uppercase;color:var(--suave)}
+tr:last-child td{border-bottom:0}
+td.acciones{white-space:nowrap;text-align:right}
+td.acciones button{margin-left:6px}
+.vacio{padding:24px;color:var(--suave);text-align:center}
+.bien{color:var(--verde)}
+.mal{color:var(--rojo)}
+dialog{border:1px solid var(--linea);border-radius:12px;background:var(--papel);color:var(--tinta);width:min(440px,calc(100vw - 32px));padding:20px}
+dialog::backdrop{background:rgba(5,10,20,.55)}
+.botones{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.secreto{font-family:ui-monospace,monospace;font-size:13px;margin-bottom:12px}
+/* Teléfono: el menú baja a su propia línea y cada fila de una tabla es una ficha. */
+@media (max-width:640px){
+header{padding:10px 16px}
+header b{flex:1}
+nav{order:3;flex-basis:100%}
+.contenido{padding:16px}
+table{min-width:0}
+thead{display:none}
+table,tbody,tr,td{display:block}
+tr{padding:8px 0;border-bottom:1px solid var(--linea)}
+tr:last-child{border-bottom:0}
+td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 14px;text-align:right;overflow-wrap:anywhere}
+td::before{content:attr(data-t);color:var(--suave);text-align:left}
+td.acciones{justify-content:flex-end;padding-top:8px}
+}

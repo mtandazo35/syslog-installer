@@ -13,6 +13,11 @@ import (
 
 type claveActor struct{}
 
+const (
+	conServicios = "servicios"
+	soloLectura  = "lectura"
+)
+
 // quien identifica en la auditoría desde dónde y con qué credencial se hizo algo.
 func quien(r *http.Request) string {
 	if actor, ok := r.Context().Value(claveActor{}).(string); ok {
@@ -39,13 +44,13 @@ func (c *Central) esMaestra(credencial string) bool {
 }
 
 // usarToken devuelve el nombre del token vigente y anota su uso (como mucho una vez por hora).
-func (c *Central) usarToken(credencial string) (string, bool) {
+func (c *Central) usarToken(credencial string) (string, string, bool) {
 	h, ahora := huella(credencial), c.ahora().UTC()
-	nombre, id, anotar := "", "", false
+	nombre, permiso, id, anotar := "", "", "", false
 	c.almacen.leer(func(d *Datos) {
 		for _, t := range d.Tokens {
 			if subtle.ConstantTimeCompare([]byte(h), []byte(t.Hash)) == 1 && (t.Caduca == nil || ahora.Before(*t.Caduca)) {
-				nombre, id = t.Nombre, t.ID
+				nombre, permiso, id = t.Nombre, t.Permiso, t.ID
 				anotar = t.UltimoUso == nil || ahora.Sub(*t.UltimoUso) > time.Hour
 			}
 		}
@@ -58,7 +63,7 @@ func (c *Central) usarToken(credencial string) (string, bool) {
 			return nil
 		})
 	}
-	return nombre, id != ""
+	return nombre, permiso, id != ""
 }
 
 // protegida exige IP permitida y la clave maestra o, si conToken, un token vigente.
@@ -68,12 +73,14 @@ func (c *Central) protegida(conToken bool, f http.HandlerFunc) http.HandlerFunc 
 			fallar(w, 403, "origen no permitido")
 			return
 		}
-		credencial, hay := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		actor := "maestra"
-		if !hay || !c.esMaestra(credencial) {
-			nombre, vale := "", false
+		credencial, hay := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if usuario, ok := c.enSesion(r); ok {
+			actor = "usuario:" + usuario
+		} else if !hay || !c.esMaestra(credencial) {
+			nombre, permiso, vale := "", "", false
 			if hay {
-				nombre, vale = c.usarToken(credencial)
+				nombre, permiso, vale = c.usarToken(credencial)
 			}
 			if !vale {
 				fallar(w, 401, "clave incorrecta")
@@ -81,6 +88,10 @@ func (c *Central) protegida(conToken bool, f http.HandlerFunc) http.HandlerFunc 
 			}
 			if !conToken {
 				fallar(w, 403, "esta operación exige la clave maestra")
+				return
+			}
+			if permiso == soloLectura && r.Method != http.MethodGet {
+				fallar(w, 403, "este token es de solo lectura")
 				return
 			}
 			actor = "token:" + nombre
@@ -98,18 +109,22 @@ func (c *Central) maestra(f http.HandlerFunc) http.HandlerFunc { return c.proteg
 
 func (c *Central) crearToken(w http.ResponseWriter, r *http.Request) {
 	var p struct {
-		Nombre string `json:"nombre"`
-		Dias   int    `json:"dias"` // 0 = no caduca
+		Nombre  string `json:"nombre"`
+		Permiso string `json:"permiso"`
+		Dias    int    `json:"dias"` // 0 = no caduca
 	}
 	if !leerCuerpo(w, r, &p) {
 		return
 	}
-	if !nombreValido.MatchString(p.Nombre) || p.Dias < 0 || p.Dias > 3650 {
+	if p.Permiso == "" {
+		p.Permiso = conServicios
+	}
+	if !nombreValido.MatchString(p.Nombre) || p.Dias < 0 || p.Dias > 3650 || (p.Permiso != conServicios && p.Permiso != soloLectura) {
 		fallar(w, 400, "nombre de 1 a 64 caracteres y, opcional, dias de 1 a 3650")
 		return
 	}
 	valor := "sct_" + aleatorio(32)
-	t := &Token{ID: "t" + hex.EncodeToString([]byte(aleatorio(6))), Nombre: p.Nombre, Hash: huella(valor), Creado: c.ahora().UTC()}
+	t := &Token{ID: "t" + hex.EncodeToString([]byte(aleatorio(6))), Nombre: p.Nombre, Permiso: p.Permiso, Hash: huella(valor), Creado: c.ahora().UTC()}
 	if p.Dias > 0 {
 		fin := t.Creado.Add(time.Duration(p.Dias) * 24 * time.Hour)
 		t.Caduca = &fin
@@ -141,6 +156,24 @@ func (c *Central) listarTokens(w http.ResponseWriter, _ *http.Request) {
 	})
 	sort.Slice(lista, func(i, j int) bool { return lista[i].Creado.Before(lista[j].Creado) })
 	responder(w, 200, map[string]any{"tokens": lista})
+}
+
+// rotarToken cambia el valor y conserva nombre, permiso y caducidad.
+func (c *Central) rotarToken(w http.ResponseWriter, r *http.Request) {
+	id, valor := r.PathValue("id"), "sct_"+aleatorio(32)
+	err := c.almacen.cambiar(func(d *Datos) error {
+		t := d.Tokens[id]
+		if t == nil {
+			return errNoExiste
+		}
+		t.Hash, t.UltimoUso = huella(valor), nil
+		return nil
+	})
+	if c.falloAlmacen(w, err) {
+		return
+	}
+	c.auditar("token_rotado", id, quien(r))
+	responder(w, 200, map[string]string{"id": id, "token": valor})
 }
 
 func (c *Central) revocarToken(w http.ResponseWriter, r *http.Request) {

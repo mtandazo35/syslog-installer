@@ -30,6 +30,16 @@ Todos los servidores se instalan igual (`install.sh`). En `/opt/syslog/ajustes.e
 
 Volver a ejecutar `install.sh`. La **clave maestra** queda en `secretos/clave_central`.
 
+## Panel web
+
+En `http://SERVIDOR:9440/`, desde una IP de `CENTRAL_PERMITIDAS`. La primera vez pide crear el usuario (contraseña de 12
+caracteres o más); hacerlo nada más instalar. Desde ahí se crean, rotan y revocan las claves API, se agregan y cierran
+servidores, se suspenden servicios y se ve el historial. No hace falta la consola para el uso diario.
+
+Cinco contraseñas erróneas bloquean esa IP un minuto. La sesión dura 8 horas y se pierde al reiniciar la central.
+Sin HTTPS la contraseña viaja sin cifrar: usarlo solo en red privada o detrás de un proxy con TLS (con proxy, la IP que
+se comprueba es la del proxy).
+
 ## Claves y tokens
 
 | Credencial | Quién la usa | Qué permite |

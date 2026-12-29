@@ -85,7 +85,8 @@ func nueva(t *testing.T) *prueba {
 		t.Fatal(err)
 	}
 	c := &Central{almacen: a, claveAdmin: "admin", permitidas: p, cuarentena: 24 * time.Hour,
-		auditar: func(_, _, _ string) {}, ahora: time.Now, http: &http.Client{Timeout: 2 * time.Second}}
+		auditar: func(_, _, _ string) {}, ahora: time.Now,
+		rutaAuditoria: filepath.Join(dir, "auditoria.log"), http: &http.Client{Timeout: 2 * time.Second}}
 	return &prueba{t, c, c.rutas(), dir}
 }
 
