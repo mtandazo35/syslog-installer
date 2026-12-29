@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -86,6 +87,33 @@ class Altas(unittest.TestCase):
         for texto in ("", "0.0.0.0/0"):
             with self.assertRaises(ValueError):
                 altas.redes(texto)
+
+
+@unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() == 0, "cuentas.sh exige root")
+class GuionReal(unittest.TestCase):
+    def test_lista_vacia_alta_y_baja(self):
+        aqui = os.path.dirname(os.path.abspath(__file__))
+        guion = os.path.join(aqui, "cuentas.sh")
+        if not os.path.exists(guion):
+            guion = os.path.join(aqui, "..", "cuentas.sh")
+        d = tempfile.mkdtemp()
+        os.mkdir(os.path.join(d, "secretos"))
+        with open(os.path.join(d, "ajustes.env"), "w") as f:
+            f.write("USUARIO=admin\nPUERTO_EMPRESA_INICIAL=5201\nEMPRESAS=50\n")
+        with open(os.path.join(d, "secretos", "clave_web"), "w") as f:
+            f.write("x" * 24)
+
+        def correr(*args, entrada=""):
+            p = subprocess.run(["bash", guion, *args], input=entrada, capture_output=True, text=True,
+                               env=dict(os.environ, SYSLOG_DIR=d))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            return p.stdout.split()
+
+        self.assertEqual(correr("lista"), [])
+        correr("alta", "3", entrada="a" * 24 + "\n")
+        self.assertEqual(correr("lista"), ["c3"])
+        correr("baja", "3")
+        self.assertEqual(correr("lista"), [])
 
 
 if __name__ == "__main__":

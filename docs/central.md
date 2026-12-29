@@ -8,6 +8,17 @@ El sistema cliente habla **solo con la central**. Los equipos envían **directo*
 
 Si la central cae, los registros se siguen guardando; no se puede consultar ni dar altas.
 
+## Cómo funciona cada servidor
+
+Un servidor es una máquina (VPS o virtual) con estos contenedores. Dar de alta un servicio **no crea contenedores**.
+
+| Contenedor | En qué servidores | Puertos | Qué hace |
+|---|---|---|---|
+| `syslog` | Todos | 514 y 5201-5250 (UDP/TCP) | Recibe y guarda; cada puerto es un espacio separado |
+| `syslog-acceso` | Todos | 9428 | Exige usuario y clave, y limita a un espacio |
+| `syslog-altas` | Todos | 9430 | La central crea y borra cuentas; informa cupo y disco |
+| `syslog-central` | Solo uno | 9440 | La API que consume tu sistema |
+
 ## Instalar
 
 Todos los servidores se instalan igual (`install.sh`). En `/opt/syslog/ajustes.env`:
@@ -44,6 +55,61 @@ Volver a ejecutar `install.sh`. La clave de administración queda en `secretos/c
 | `/select/logsql/*` | Consulta, con usuario y llave del servicio (autenticación básica) |
 
 Las rutas de administración exigen la clave y una IP de `CENTRAL_PERMITIDAS`.
+
+## Consumir la API desde tu sistema
+
+Direcciones y claves de ejemplo. La clave de administración y las llaves se usan **desde el servidor** de tu sistema,
+nunca desde el navegador, y se guardan cifradas.
+
+### 1. Pedir un servicio
+
+    curl -X POST http://192.0.2.10:9440/servicios -H "Authorization: Bearer $CLAVE_CENTRAL" \
+      -d '{"cuenta":"empresa-ejemplo","nombre":"syslog"}'
+
+Respuesta `201`:
+
+    {"servicio":{"id":"s0000000000000000","cuenta":"empresa-ejemplo","nombre":"syslog","estado":"activo",
+                 "nodo":"syslog1","direccion":"192.0.2.10","puerto":5226,"creado":"2027-01-01T00:00:00Z"},
+     "usuario":"s0000000000000000","clave":"LLAVE-DE-EJEMPLO"}
+
+Guardar `usuario`, `clave`, `direccion` y `puerto`. **La llave no se puede volver a pedir**: si se pierde, `rotar`.
+
+### 2. Apuntar el equipo
+
+En la OLT, el servidor de syslog es `direccion` y `puerto` (UDP o TCP). El equipo no lleva llave.
+
+### 3. Leer los registros
+
+    curl -u "$USUARIO:$LLAVE" http://192.0.2.10:9440/select/logsql/query \
+      --data-urlencode 'query=_time:1h | sort by (_time)' -d limit=500
+
+Responde una línea JSON por registro. Filtros, campos y resúmenes: [api.md](api.md) (aquí no hacen falta las
+cabeceras `AccountID`: el servicio las fija).
+
+Para recoger solo lo nuevo, guardar el `_time` del último registro y pedir desde ahí con `-d start=…`, descartando los
+repetidos. Un registro puede tardar unos segundos en aparecer.
+
+### 4. Administrar
+
+    curl -H "Authorization: Bearer $CLAVE_CENTRAL" "http://192.0.2.10:9440/servicios?ultimo_log=1"
+    curl -X POST -H "Authorization: Bearer $CLAVE_CENTRAL" http://192.0.2.10:9440/servicios/$ID/rotar
+    curl -X DELETE -H "Authorization: Bearer $CLAVE_CENTRAL" http://192.0.2.10:9440/servicios/$ID
+
+Una cuenta recién creada o reactivada puede tardar hasta 5 segundos en poder consultar.
+
+### Errores
+
+Los de la central llegan como `{"error":"…"}`.
+
+| Código | Significa | Qué hacer |
+|---|---|---|
+| 400 | Cuerpo o consulta mal escritos | Corregir |
+| 401 | Clave o llave incorrecta | No reintentar en bucle |
+| 403 | IP no permitida, o servicio suspendido | Revisar `CENTRAL_PERMITIDAS` o el estado |
+| 404 | No existe | |
+| 409 | La operación no cabe en el estado actual | |
+| 502 | El servidor de registros no responde | Reintentar más tarde; en una baja, repetirla |
+| 503 | No hay servidor con sitio | Abrir o agregar un servidor |
 
 ## Reparto
 

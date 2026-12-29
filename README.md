@@ -68,3 +68,9 @@ Para que otro sistema cree las cuentas, poner en `/opt/syslog/ajustes.env` quié
 La cuenta queda activa en unos 5 segundos. Va por HTTP: usarla solo por red privada o túnel.
 
 Para qué se usa vmauth y cómo está montado: [docs/acceso.md](docs/acceso.md).
+
+## Varios servidores
+
+Uno de los servidores puede ser además la **API central**: tu sistema habla solo con ella, pide servicios (cada uno con
+su llave) y ella los reparte entre los servidores. Cómo instalarla, agregar servidores y consumirla:
+[docs/central.md](docs/central.md).

@@ -6,7 +6,7 @@
 #   cuentas.sh generar    # reescribe secretos/auth.yml (lo usa install.sh)
 set -euo pipefail
 
-DIR=/opt/syslog
+DIR=${SYSLOG_DIR:-/opt/syslog}   # SYSLOG_DIR solo lo cambian las pruebas
 # shellcheck disable=SC1091
 . "$DIR/ajustes.env"
 PUERTO_INTERNO=${PUERTO_INTERNO:-9429}
@@ -78,7 +78,7 @@ case "${1:-}" in
     echo "Cuenta c$n sin acceso (sus registros caducan con la retención)"
     ;;
   lista)
-    for f in "$CUENTAS"/*; do [ -f "$f" ] && echo "c${f##*/}"; done | sort -V
+    for f in "$CUENTAS"/*; do if [ -f "$f" ]; then echo "c${f##*/}"; fi; done | sort -V
     ;;
   generar) generar ;;
   *) sed -n '2,7p' "$0" >&2; exit 2 ;;
