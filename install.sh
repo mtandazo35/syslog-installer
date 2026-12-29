@@ -33,6 +33,14 @@ PUERTO_INTERNO=${PUERTO_INTERNO:-9429}
 # API de altas: solo se instala si ALTAS_PERMITIDAS nombra quién puede usarla.
 ALTAS_PERMITIDAS=${ALTAS_PERMITIDAS:-}
 PUERTO_ALTAS=${PUERTO_ALTAS:-9430}
+# API central (CENTRAL=1 en un solo servidor): reparte los servicios entre los nodos.
+CENTRAL=${CENTRAL:-}
+PUERTO_CENTRAL=${PUERTO_CENTRAL:-9440}
+CENTRAL_PERMITIDAS=${CENTRAL_PERMITIDAS:-}
+if [ -n "$CENTRAL" ] && [ -z "$CENTRAL_PERMITIDAS" ]; then
+  echo "Con CENTRAL=1 falta CENTRAL_PERMITIDAS (IP desde donde se administra) en $DIR/ajustes.env" >&2
+  exit 1
+fi
 
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   export DEBIAN_FRONTEND=noninteractive
@@ -41,7 +49,7 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
 fi
 systemctl enable --now docker >/dev/null
 
-for s in clave_web clave_interna clave_altas; do
+for s in clave_web clave_interna clave_altas clave_central; do
   [ -s "$DIR/secretos/$s" ] || (umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=\n' > "$DIR/secretos/$s")
 done
 
@@ -55,7 +63,10 @@ done
 
 if [ -f "$DIR/docker-compose.yml" ]; then
   install -d -m 700 /root/backups
-  tar -czf "/root/backups/syslog-config-$(date +%Y%m%d-%H%M%S).tar.gz" -C "$DIR" docker-compose.yml ajustes.env secretos
+  extra=""
+  [ ! -d "$DIR/central-datos" ] || extra=central-datos
+  # shellcheck disable=SC2086
+  (umask 077; tar -czf "/root/backups/syslog-config-$(date +%Y%m%d-%H%M%S).tar.gz" -C "$DIR" docker-compose.yml ajustes.env secretos $extra)
 fi
 
 {
@@ -143,6 +154,30 @@ YML
         max-file: "5"
 YML
   fi
+  if [ -n "$CENTRAL" ]; then
+    cat <<YML
+  central:
+    build: ./central
+    image: syslog-central:local
+    container_name: syslog-central
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CENTRAL_PUERTO: "$PUERTO_CENTRAL"
+      CENTRAL_PERMITIDAS: "$CENTRAL_PERMITIDAS"
+    volumes:
+      - ./central-datos:/datos
+      - ./secretos/clave_central:/secretos/clave_central:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+YML
+  fi
 } > "$DIR/docker-compose.yml"
 
 "$ORIGEN/cuentas.sh" generar
@@ -152,10 +187,15 @@ if [ -n "$ALTAS_PERMITIDAS" ]; then
   install -m 644 "$ORIGEN/altas/Dockerfile" "$ORIGEN/altas/altas.py" "$ORIGEN/altas/test_altas.py" "$ORIGEN/cuentas.sh" "$DIR/altas/"
 fi
 
+if [ -n "$CENTRAL" ]; then
+  install -d -m 700 "$DIR/central" "$DIR/central-datos"
+  install -m 644 "$ORIGEN"/central/{Dockerfile,go.mod,*.go} "$DIR/central/"
+fi
+
 cd "$DIR"
 docker compose up -d --build --remove-orphans
 sleep 5
-for c in syslog syslog-acceso ${ALTAS_PERMITIDAS:+syslog-altas}; do
+for c in syslog syslog-acceso ${ALTAS_PERMITIDAS:+syslog-altas} ${CENTRAL:+syslog-central}; do
   if [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$c")" != "true 0" ]; then
     echo "El contenedor $c no quedó estable:" >&2
     docker logs --tail 30 "$c" >&2
@@ -175,3 +215,4 @@ Servidor syslog en marcha.
   Empresas    : puertos $PUERTO_EMPRESA_INICIAL a $((PUERTO_EMPRESA_INICIAL + EMPRESAS - 1)) (empresa 1 a $EMPRESAS)
   Registro del servicio: docker logs syslog / docker logs syslog-acceso
 FIN
+[ -z "$CENTRAL" ] || echo "  API central  : http://$ip:$PUERTO_CENTRAL (clave: cat $DIR/secretos/clave_central)"

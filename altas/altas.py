@@ -1,6 +1,6 @@
 """Altas y bajas de cuentas de consulta por HTTP. Solo eso: la cuenta la crea cuentas.sh.
 
-PUT /cuentas/N {"clave": "..."}   DELETE /cuentas/N   GET /cuentas
+PUT /cuentas/N {"clave": "..."}   DELETE /cuentas/N   GET /cuentas   GET /estado (capacidad y disco)
 Exige Authorization: Bearer <clave_altas> y que la IP de origen esté en ALTAS_PERMITIDAS.
 """
 import hmac
@@ -8,6 +8,7 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -22,7 +23,20 @@ def redes(texto):
     return lista
 
 
-def crear(direccion, token, permitidas, guion):
+def capacidad(base):
+    """Puertos, cupo y disco del servidor, para que la central elija dónde crear."""
+    ajustes = {}
+    with open(os.path.join(base, "ajustes.env"), encoding="utf-8") as f:
+        for linea in f:
+            nombre, hay, valor = linea.strip().partition("=")
+            if hay:
+                ajustes[nombre] = valor
+    disco = shutil.disk_usage(os.path.join(base, "secretos"))  # mismo disco que los datos
+    return {"puerto_inicial": int(ajustes["PUERTO_EMPRESA_INICIAL"]), "cuentas_max": int(ajustes["EMPRESAS"]),
+            "disco_libre": disco.free, "disco_total": disco.total}
+
+
+def crear(direccion, token, permitidas, guion, base="/opt/syslog"):
     if len(token) < 24:
         raise ValueError("clave_altas demasiado corta")
 
@@ -64,11 +78,17 @@ def crear(direccion, token, permitidas, guion):
         def do_GET(self):
             if not self.permitido():
                 return
-            if self.path != "/cuentas":
+            if self.path not in ("/cuentas", "/estado"):
                 return self.responder(404, {"error": "no existe"})
             p = cuentas("lista")
-            numeros = [int(x[1:]) for x in p.stdout.split() if x.startswith("c")]
-            self.terminar(p, {"cuentas": numeros})
+            cuerpo = {"cuentas": [int(x[1:]) for x in p.stdout.split() if x.startswith("c")]}
+            if self.path == "/estado":
+                try:
+                    cuerpo.update(capacidad(base))
+                except (OSError, KeyError, ValueError) as e:
+                    print("estado:", e, flush=True)
+                    return self.responder(500, {"error": "no se pudo leer el estado"})
+            self.terminar(p, cuerpo)
 
         def do_PUT(self):
             if not self.permitido():

@@ -48,6 +48,8 @@ ahí `secretos/auth.yml`, que vmauth relee cada 5 segundos. No editar `auth.yml`
 La API de altas usa ese mismo guion (ver el README). Solo se instala si `ALTAS_PERMITIDAS` dice quién puede usarla, y
 exige además la clave de `secretos/clave_altas`.
 
+Con varios servidores, ver [central.md](central.md).
+
 ## Lo que no protege
 
 - **El envío.** El syslog no lleva contraseña: quien alcance un puerto puede escribir mensajes falsos en esa empresa

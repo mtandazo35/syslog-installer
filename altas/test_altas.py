@@ -25,7 +25,10 @@ class Altas(unittest.TestCase):
         with open(guion, "w", newline="\n") as f:
             f.write(FALSO)
         os.environ["REGISTRO"] = self.registro
-        s = altas.crear(("127.0.0.1", 0), TOKEN, altas.redes(permitidas), guion)
+        os.mkdir(os.path.join(d, "secretos"))
+        with open(os.path.join(d, "ajustes.env"), "w") as f:
+            f.write("PUERTO_EMPRESA_INICIAL=5201\nEMPRESAS=50\n")
+        s = altas.crear(("127.0.0.1", 0), TOKEN, altas.redes(permitidas), guion, d)
         threading.Thread(target=s.serve_forever, daemon=True).start()
         self.addCleanup(s.server_close)
         self.addCleanup(s.shutdown)
@@ -53,6 +56,13 @@ class Altas(unittest.TestCase):
         self.assertEqual(self.pedir("GET", "/cuentas"), (200, {"cuentas": [3, 7]}))
         self.assertEqual(self.pedir("DELETE", "/cuentas/3")[0], 200)
         self.assertEqual(self.anotado(), "3 " + "a" * 24 + "\nbaja 3\n")
+
+    def test_estado(self):
+        self.servir()
+        codigo, e = self.pedir("GET", "/estado")
+        self.assertEqual((codigo, e["cuentas"], e["puerto_inicial"], e["cuentas_max"]), (200, [3, 7], 5201, 50))
+        self.assertGreater(e["disco_total"], 0)
+        self.assertEqual(self.pedir("GET", "/estado", token="otra")[0], 401)
 
     def test_clave_de_acceso_incorrecta(self):
         self.servir()

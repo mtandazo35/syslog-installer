@@ -73,5 +73,14 @@ if [ -n "${ALTAS_PERMITIDAS:-}" ]; then
   c=$(codigo -H "Authorization: Bearer $(cat /opt/syslog/secretos/clave_altas)" "http://127.0.0.1:${PUERTO_ALTAS:-9430}/cuentas")
   [ "$c" = 403 ] && ok "altas: origen no permitido -> 403" || mal "altas desde esta máquina -> $c"
 fi
+if [ -n "${CENTRAL:-}" ]; then
+  base_c="http://127.0.0.1:${PUERTO_CENTRAL:-9440}"
+  c=$(codigo "$base_c/salud")
+  [ "$c" = 200 ] && ok "central responde" || mal "central -> $c"
+  c=$(codigo -u x:y "$base_c/select/logsql/query?query=*")
+  [ "$c" = 401 ] && ok "central: consulta sin llave válida -> 401" || mal "central consulta -> $c"
+  c=$(codigo "$base_c/servicios")
+  [ "$c" = 401 ] || [ "$c" = 403 ] && ok "central: administración cerrada ($c)" || mal "central /servicios -> $c"
+fi
 echo "Fallos: $fallos"
 [ "$fallos" -eq 0 ]
