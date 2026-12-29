@@ -51,10 +51,13 @@ type Central struct {
 func (c *Central) rutas() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /salud", func(w http.ResponseWriter, _ *http.Request) { responder(w, 200, map[string]bool{"ok": true}) })
-	m.HandleFunc("GET /nodos", c.admin(c.listarNodos))
-	m.HandleFunc("POST /nodos", c.admin(c.crearNodo))
-	m.HandleFunc("PATCH /nodos/{nombre}", c.admin(c.cambiarNodo))
-	m.HandleFunc("DELETE /nodos/{nombre}", c.admin(c.borrarNodo))
+	m.HandleFunc("GET /nodos", c.maestra(c.listarNodos))
+	m.HandleFunc("POST /nodos", c.maestra(c.crearNodo))
+	m.HandleFunc("PATCH /nodos/{nombre}", c.maestra(c.cambiarNodo))
+	m.HandleFunc("DELETE /nodos/{nombre}", c.maestra(c.borrarNodo))
+	m.HandleFunc("GET /tokens", c.maestra(c.listarTokens))
+	m.HandleFunc("POST /tokens", c.maestra(c.crearToken))
+	m.HandleFunc("DELETE /tokens/{id}", c.maestra(c.revocarToken))
 	m.HandleFunc("GET /servicios", c.admin(c.listarServicios))
 	m.HandleFunc("POST /servicios", c.admin(c.crearServicio))
 	m.HandleFunc("POST /servicios/{id}/rotar", c.admin(c.rotar))
@@ -84,26 +87,6 @@ func origen(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return h
-}
-
-func (c *Central) admin(f http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ip, err := netip.ParseAddr(origen(r))
-		dentro := false
-		for _, p := range c.permitidas {
-			dentro = dentro || (err == nil && p.Contains(ip.Unmap()))
-		}
-		if !dentro {
-			fallar(w, 403, "origen no permitido")
-			return
-		}
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+c.claveAdmin)) != 1 {
-			fallar(w, 401, "clave incorrecta")
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		f(w, r)
-	}
 }
 
 func leerCuerpo(w http.ResponseWriter, r *http.Request, destino any) bool {
@@ -279,7 +262,7 @@ func (c *Central) crearNodo(w http.ResponseWriter, r *http.Request) {
 	if c.falloAlmacen(w, err) {
 		return
 	}
-	c.auditar("nodo_alta", n.Nombre, origen(r))
+	c.auditar("nodo_alta", n.Nombre, quien(r))
 	responder(w, 201, map[string]any{"nombre": n.Nombre, "desde": n.Desde, "hasta": n.Hasta})
 }
 
@@ -306,7 +289,7 @@ func (c *Central) cambiarNodo(w http.ResponseWriter, r *http.Request) {
 	if c.falloAlmacen(w, err) {
 		return
 	}
-	c.auditar(fmt.Sprintf("nodo_cerrado=%t", *p.Cerrado), nombre, origen(r))
+	c.auditar(fmt.Sprintf("nodo_cerrado=%t", *p.Cerrado), nombre, quien(r))
 	responder(w, 200, map[string]bool{"ok": true})
 }
 
@@ -327,7 +310,7 @@ func (c *Central) borrarNodo(w http.ResponseWriter, r *http.Request) {
 	if c.falloAlmacen(w, err) {
 		return
 	}
-	c.auditar("nodo_baja", nombre, origen(r))
+	c.auditar("nodo_baja", nombre, quien(r))
 	responder(w, 200, map[string]bool{"ok": true})
 }
 
@@ -551,7 +534,7 @@ func (c *Central) crearServicio(w http.ResponseWriter, r *http.Request) {
 	if c.falloAlmacen(w, err) {
 		return
 	}
-	c.auditar("servicio_alta", s.ID+" cuenta="+s.Cuenta+" nodo="+s.Nodo, origen(r))
+	c.auditar("servicio_alta", s.ID+" cuenta="+s.Cuenta+" nodo="+s.Nodo, quien(r))
 	responder(w, 201, map[string]any{"servicio": v, "usuario": s.ID, "clave": clave})
 }
 
@@ -585,7 +568,7 @@ func (c *Central) modificar(w http.ResponseWriter, r *http.Request, accion strin
 	if c.falloAlmacen(w, err) {
 		return false
 	}
-	c.auditar(accion, id, origen(r))
+	c.auditar(accion, id, quien(r))
 	return true
 }
 
@@ -652,7 +635,7 @@ func (c *Central) borrarServicio(w http.ResponseWriter, r *http.Request) {
 	if c.falloAlmacen(w, c.liberar(id)) {
 		return
 	}
-	c.auditar("servicio_baja", id, origen(r))
+	c.auditar("servicio_baja", id, quien(r))
 	responder(w, 200, map[string]bool{"ok": true})
 }
 

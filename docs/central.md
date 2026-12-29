@@ -28,7 +28,25 @@ Todos los servidores se instalan igual (`install.sh`). En `/opt/syslog/ajustes.e
 | Cada servidor | `ALTAS_PERMITIDAS=<IP de la central>` |
 | Solo el que además es central | `CENTRAL=1` y `CENTRAL_PERMITIDAS=<IP desde donde se administra>` |
 
-Volver a ejecutar `install.sh`. La clave de administración queda en `secretos/clave_central`.
+Volver a ejecutar `install.sh`. La **clave maestra** queda en `secretos/clave_central`.
+
+## Claves y tokens
+
+| Credencial | Quién la usa | Qué permite |
+|---|---|---|
+| Clave maestra | Solo quien administra la central, en el servidor | Todo: servidores, tokens y servicios |
+| Token de API (`sct_…`) | Cada sistema que consume | Solo `/servicios` |
+| Llave de un servicio | Quien lee los registros de ese servicio | Solo consultar ese servicio |
+
+No copiar la clave maestra a otros sistemas. En el servidor de la central:
+
+    ./token.sh crear mi-sistema        # lo muestra una sola vez
+    ./token.sh crear temporal 30       # caduca en 30 días
+    ./token.sh lista                   # nombre, fecha, caducidad y último uso
+    ./token.sh revocar t0123456789     # deja de valer al instante
+
+Para cambiar un token sin cortes: crear otro, ponerlo en el sistema y revocar el anterior. El token también exige una
+IP de `CENTRAL_PERMITIDAS`.
 
 ## Registrar un servidor
 
@@ -44,7 +62,8 @@ Volver a ejecutar `install.sh`. La clave de administración queda en `secretos/c
 
 | Ruta | Qué hace |
 |---|---|
-| `GET /nodos` | Servidores, si responden, servicios y disco libre |
+| `GET/POST /tokens`, `DELETE /tokens/{id}` | Tokens de API (clave maestra) |
+| `GET /nodos` | Servidores (clave maestra) —, si responden, servicios y disco libre |
 | `PATCH /nodos/{nombre}` `{"cerrado":true}` | Deja de recibir servicios nuevos |
 | `DELETE /nodos/{nombre}` | Solo si no tiene servicios |
 | `POST /servicios` `{"cuenta":"…","nombre":"…"}` | Crea; devuelve dirección, puerto, usuario y **llave (una sola vez)** |
@@ -54,16 +73,16 @@ Volver a ejecutar `install.sh`. La clave de administración queda en `secretos/c
 | `DELETE /servicios/{id}` | Baja. Si el servidor no responde, el acceso ya queda cortado; repetir |
 | `/select/logsql/*` | Consulta, con usuario y llave del servicio (autenticación básica) |
 
-Las rutas de administración exigen la clave y una IP de `CENTRAL_PERMITIDAS`.
+Administración: IP de `CENTRAL_PERMITIDAS` y clave maestra; `/servicios` admite además un token.
 
 ## Consumir la API desde tu sistema
 
-Direcciones y claves de ejemplo. La clave de administración y las llaves se usan **desde el servidor** de tu sistema,
+Direcciones y claves de ejemplo. El token y las llaves se usan **desde el servidor** de tu sistema,
 nunca desde el navegador, y se guardan cifradas.
 
 ### 1. Pedir un servicio
 
-    curl -X POST http://192.0.2.10:9440/servicios -H "Authorization: Bearer $CLAVE_CENTRAL" \
+    curl -X POST http://192.0.2.10:9440/servicios -H "Authorization: Bearer $TOKEN" \
       -d '{"cuenta":"empresa-ejemplo","nombre":"syslog"}'
 
 Respuesta `201`:
@@ -91,9 +110,9 @@ repetidos. Un registro puede tardar unos segundos en aparecer.
 
 ### 4. Administrar
 
-    curl -H "Authorization: Bearer $CLAVE_CENTRAL" "http://192.0.2.10:9440/servicios?ultimo_log=1"
-    curl -X POST -H "Authorization: Bearer $CLAVE_CENTRAL" http://192.0.2.10:9440/servicios/$ID/rotar
-    curl -X DELETE -H "Authorization: Bearer $CLAVE_CENTRAL" http://192.0.2.10:9440/servicios/$ID
+    curl -H "Authorization: Bearer $TOKEN" "http://192.0.2.10:9440/servicios?ultimo_log=1"
+    curl -X POST -H "Authorization: Bearer $TOKEN" http://192.0.2.10:9440/servicios/$ID/rotar
+    curl -X DELETE -H "Authorization: Bearer $TOKEN" http://192.0.2.10:9440/servicios/$ID
 
 Una cuenta recién creada o reactivada puede tardar hasta 5 segundos en poder consultar.
 
@@ -118,7 +137,7 @@ Un número dado de baja no se reutiliza en 31 días, porque sus registros siguen
 
 ## Qué se guarda
 
-`/opt/syslog/central-datos/estado.json` (de la llave solo su huella; las claves internas y de altas de los
+`/opt/syslog/central-datos/estado.json` (de las llaves y tokens solo su huella; las claves internas y de altas de los
 servidores van tal cual, así que ese archivo es secreto) y `auditoria.log`. Respaldar esa carpeta.
 
 ## Límites

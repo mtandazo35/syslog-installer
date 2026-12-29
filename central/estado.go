@@ -51,7 +51,18 @@ type Reserva struct {
 	Hasta  time.Time `json:"hasta"`
 }
 
+// Token deja a un sistema gestionar servicios sin conocer la clave maestra.
+type Token struct {
+	ID        string     `json:"id"`
+	Nombre    string     `json:"nombre"`
+	Hash      string     `json:"hash,omitempty"` // el token no se guarda
+	Creado    time.Time  `json:"creado"`
+	Caduca    *time.Time `json:"caduca,omitempty"`
+	UltimoUso *time.Time `json:"ultimo_uso,omitempty"`
+}
+
 type Datos struct {
+	Tokens    map[string]*Token    `json:"tokens"`
 	Nodos     map[string]*Nodo     `json:"nodos"`
 	Servicios map[string]*Servicio `json:"servicios"`
 	Reservas  []Reserva            `json:"reservas"`
@@ -75,6 +86,9 @@ func abrirAlmacen(dir string) (*Almacen, error) {
 		if err := json.Unmarshal(contenido, &a.datos); err != nil {
 			return nil, err // un estado ilegible no se sobrescribe con uno vacío
 		}
+	}
+	if a.datos.Tokens == nil {
+		a.datos.Tokens = map[string]*Token{}
 	}
 	if a.datos.Nodos == nil {
 		a.datos.Nodos = map[string]*Nodo{}
