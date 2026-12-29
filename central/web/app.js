@@ -117,7 +117,7 @@ async function vistaClaves() {
     mostrarSecreto(`Clave «${r.nombre}»`, r.token)
   }))
   return [
-    titulo('Claves API', h('button', { class: 'principal', onclick: nueva }, '+ Nueva clave')),
+    titulo('Claves API', h('button', { class: 'principal', id: 'nueva-clave', onclick: nueva }, '+ Nueva clave')),
     h('p', { class: 'nota' }, 'Una clave por cada sistema que use la API. Se puede anular en cualquier momento.'),
     tabla(['Nombre', 'Permisos', 'Creada', 'Caduca', 'Último uso', ''], tokens.map((t) => [
       t.nombre, PERMISOS[t.permiso] || t.permiso, fecha(t.creado), t.caduca ? fecha(t.caduca) : 'Nunca', t.ultimo_uso ? fecha(t.ultimo_uso) : 'Sin usar',
@@ -225,6 +225,7 @@ async function inicio() {
       const r = await pedir('POST', primera ? '/sesion/primera' : '/sesion', { usuario: v.usuario.trim(), clave: v.clave })
       usuario = r.usuario
       await mostrar()
+      if (primera) document.getElementById('nueva-clave')?.click()
     }, false)))
 }
 

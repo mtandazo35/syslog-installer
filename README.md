@@ -71,6 +71,8 @@ Para qué se usa vmauth y cómo está montado: [docs/acceso.md](docs/acceso.md).
 
 ## Varios servidores
 
+Una instalación nueva queda como central: abrir `http://SERVIDOR:9440/` y crear el usuario.
+
 Uno de los servidores puede ser además la **API central**: tu sistema habla solo con ella, pide servicios (cada uno con
 su llave) y ella los reparte entre los servidores. Cómo instalarla, agregar servidores y consumirla:
 [docs/central.md](docs/central.md).

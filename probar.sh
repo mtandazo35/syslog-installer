@@ -5,7 +5,8 @@ set -euo pipefail
 clave=$(cat /opt/syslog/secretos/clave_web)
 base="http://127.0.0.1:$PUERTO_WEB"
 marca="prueba-$(date +%s)"
-ip=$(hostname -I | awk '{print $1}')
+ip=$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+[ -n "$ip" ] || ip=$(hostname -I | awk '{print $1}')
 fallos=0
 ultimo=$((PUERTO_EMPRESA_INICIAL + EMPRESAS - 1))
 

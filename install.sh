@@ -13,17 +13,35 @@ install -d -m 755 "$DIR"
 install -d -m 700 "$DIR/datos" "$DIR/secretos"
 
 # Ajustes: se crean una sola vez; después manda el archivo (ahí se cambia versión, retención o puertos).
+# Instalación nueva: el servidor es también la central (panel web). Para sumar un servidor a una central que ya
+# existe: NODO_DE=<IP de la central>. ADMIN_IP cambia desde dónde se administra.
+# La dirección con la que el servidor sale a la red; «hostname -I» puede dar primero la de Docker.
+ip_propia=$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+[ -n "$ip_propia" ] || ip_propia=$(hostname -I | awk '{print $1}')
 if [ ! -f "$DIR/ajustes.env" ]; then
+  if [ -z "${NODO_DE:-}" ]; then
+    ADMIN_IP=${ADMIN_IP:-${SSH_CLIENT%% *}}
+    if [ -z "$ADMIN_IP" ] && [ -r /dev/tty ]; then
+      read -rp "IP del equipo desde el que abrirá el panel web: " ADMIN_IP </dev/tty || true
+    fi
+    [[ "$ADMIN_IP" =~ ^[0-9a-fA-F.:/]+(,[0-9a-fA-F.:/]+)*$ ]] ||
+      { echo "Indique desde qué IP se administra: ADMIN_IP=192.0.2.5" >&2; exit 1; }
+  fi
   cat > "$DIR/ajustes.env" <<CFG
 IMAGEN=$IMAGEN_DEF
 RETENCION=30d
 DISCO_MAX_PORCENTAJE=80
-ZONA=$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value)
+ZONA=$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value 2>/dev/null || echo UTC)
 PUERTO_WEB=9428
 USUARIO=admin
 PUERTO_EMPRESA_INICIAL=5201
 EMPRESAS=50
 CFG
+  if [ -n "${NODO_DE:-}" ]; then
+    echo "ALTAS_PERMITIDAS=$NODO_DE" >> "$DIR/ajustes.env"
+  else
+    printf 'CENTRAL=1\nCENTRAL_PERMITIDAS=%s,%s\nALTAS_PERMITIDAS=%s\n' "$ADMIN_IP" "$ip_propia" "$ip_propia" >> "$DIR/ajustes.env"
+  fi
 fi
 # shellcheck disable=SC1091
 . "$DIR/ajustes.env"
@@ -205,7 +223,27 @@ for c in syslog syslog-acceso ${ALTAS_PERMITIDAS:+syslog-altas} ${CENTRAL:+syslo
   fi
 done
 
-ip=$(hostname -I | awk '{print $1}')
+ip=$ip_propia
+
+# La central sin servidores registra este mismo como el primero.
+if [ -n "$CENTRAL" ]; then
+  pedir_central() { # método ruta [cuerpo]; la clave va por la entrada de curl para que no se vea en los procesos
+    printf 'header = "Authorization: Bearer %s"\n' "$(cat "$DIR/secretos/clave_central")" |
+      curl -sS --max-time 20 -K - -X "$1" ${3:+-d "$3"} "http://$ip:$PUERTO_CENTRAL$2"
+  }
+  nodos=$(pedir_central GET /nodos || true)
+  case "$nodos" in
+    '{"nodos":['*) ;;
+    *) echo "AVISO: la central no respondió como se esperaba: $nodos" >&2 ;;
+  esac
+  if [ "$nodos" = '{"nodos":[]}' ]; then
+    r=$(pedir_central POST /nodos "{\"nombre\":\"syslog1\",\"direccion\":\"$ip\",\"url_consulta\":\"http://$ip:$PUERTO_WEB\",\"url_altas\":\"http://$ip:$PUERTO_ALTAS\",\"clave_altas\":\"$(cat "$DIR/secretos/clave_altas")\",\"hasta\":$((EMPRESAS > 2 ? EMPRESAS - 2 : EMPRESAS))}" || true)
+    case "$r" in
+      *'"nombre":"syslog1"'*) echo "Este servidor quedó registrado en la central como syslog1." ;;
+      *) echo "AVISO: no se pudo registrar este servidor; agregarlo desde el panel web. $r" >&2 ;;
+    esac
+  fi
+fi
 cat <<FIN
 
 Servidor syslog en marcha.
@@ -217,4 +255,10 @@ Servidor syslog en marcha.
   Empresas    : puertos $PUERTO_EMPRESA_INICIAL a $((PUERTO_EMPRESA_INICIAL + EMPRESAS - 1)) (empresa 1 a $EMPRESAS)
   Registro del servicio: docker logs syslog / docker logs syslog-acceso
 FIN
-[ -z "$CENTRAL" ] || echo "  API central  : http://$ip:$PUERTO_CENTRAL (clave: cat $DIR/secretos/clave_central)"
+if [ -n "$CENTRAL" ]; then
+  echo
+  echo "  ABRA AHORA el panel web:  http://$ip:$PUERTO_CENTRAL/"
+  echo "  La primera vez pide crear el usuario; después, la primera clave API."
+elif [ -n "$ALTAS_PERMITIDAS" ]; then
+  echo "  Para sumarlo a la central: panel web, Servidores, Agregar. Dirección $ip; clave de altas: $(cat "$DIR/secretos/clave_altas")"
+fi

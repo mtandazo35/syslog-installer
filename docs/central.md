@@ -21,6 +21,22 @@ Un servidor es una máquina (VPS o virtual) con estos contenedores. Dar de alta 
 
 ## Instalar
 
+**Instalación nueva** (un solo comando; queda todo listo para el navegador):
+
+    wget -qO- https://raw.githubusercontent.com/mtandazo35/syslog-installer/main/instalar.sh | bash
+
+Instala el servidor de logs y la central, autoriza la IP desde la que se conectó por SSH (o la que pida; se puede fijar
+con `ADMIN_IP=…`) y se registra como primer servidor. Al abrir `http://SERVIDOR:9440/` pide crear el usuario y ofrece
+crear la primera clave API.
+
+**Sumar otro servidor** a la central:
+
+    wget -qO- https://raw.githubusercontent.com/mtandazo35/syslog-installer/main/instalar.sh | NODO_DE=192.0.2.10 bash
+
+Al terminar muestra la dirección y la clave de altas que se escriben en el panel, en Servidores → Agregar.
+
+## Ajustes a mano
+
 Todos los servidores se instalan igual (`install.sh`). En `/opt/syslog/ajustes.env`:
 
 | Dónde | Ajuste |
